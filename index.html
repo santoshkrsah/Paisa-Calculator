@@ -57,6 +57,9 @@
   #flatNote { margin-top:10px; }
   #prepay { margin-top:18px; }
   #prepayFields { margin-top:14px; }
+  #typeFields .field { margin-top:18px; }
+  #studyBox .chips { margin-bottom:0; }
+  #studyBox .note { margin-top:10px; }
   .sw { flex:none; width:12px; height:12px; border-radius:3px; }
   .s1 { background:var(--c1); }
   .s2 { background:var(--c2); }
@@ -112,15 +115,30 @@
         <button type="button" data-type="home">Home loan</button>
         <button type="button" data-type="vehicle">Vehicle loan</button>
         <button type="button" data-type="personal">Personal loan</button>
+        <button type="button" data-type="education">Education loan</button>
+        <button type="button" data-type="business">Business loan</button>
+        <button type="button" data-type="lap">Loan against property</button>
+        <button type="button" data-type="card">Credit card EMI</button>
       </div>
       <div id="fields"></div>
-      <div id="loanMore">
-        <div class="sub">Interest type</div>
-        <div class="chips" id="kinds" aria-label="Interest type">
-          <button type="button" data-kind="reducing">Reducing balance</button>
-          <button type="button" data-kind="flat">Flat rate</button>
+      <div id="typeFields"></div>
+      <div id="studyBox" hidden>
+        <div class="sub">Interest during study</div>
+        <div class="chips" id="studyPay" aria-label="Interest during study">
+          <button type="button" data-pay="add">Added to the loan</button>
+          <button type="button" data-pay="pay">Paid every month</button>
         </div>
-        <p class="note" id="flatNote" hidden>A flat rate charges interest on the full loan amount for the whole tenure, even as you pay it back. Car dealers and some lenders quote it because it looks lower. Prepayment is worked out only for reducing balance loans.</p>
+        <p class="note">Banks usually charge simple interest during the course and the grace period after it (often 6 to 12 months). If you do not pay it then, it is added to the loan when the EMI starts.</p>
+      </div>
+      <div id="loanMore">
+        <div id="kindBox">
+          <div class="sub">Interest type</div>
+          <div class="chips" id="kinds" aria-label="Interest type">
+            <button type="button" data-kind="reducing">Reducing balance</button>
+            <button type="button" data-kind="flat">Flat rate</button>
+          </div>
+          <p class="note" id="flatNote" hidden>A flat rate charges interest on the full loan amount for the whole tenure, even as you pay it back. Car dealers and some lenders quote it because it looks lower. Prepayment is worked out only for reducing balance loans.</p>
+        </div>
         <details id="prepay">
           <summary>Prepayment (optional)</summary>
           <div id="prepayFields"></div>

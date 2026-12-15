@@ -24,14 +24,23 @@ function short(v) { // for chart axes
 
 /* ---------- Inputs ---------- */
 
-// Starting values for each loan type. The slider's top end follows the type.
+// Each loan type: its starting values, the top ends of its amount and rate sliders,
+// whether a flat rate and prepayment apply, and its own extra fields.
 const LOANS = {
-  home: { amount: 3000000, rate: 8.5, time: 20, unit: 'y', max: 50000000 },
-  vehicle: { amount: 800000, rate: 9, time: 5, unit: 'y', max: 5000000 },
-  personal: { amount: 300000, rate: 12, time: 3, unit: 'y', max: 4000000 },
+  home: { start: { amount: 3000000, rate: 8.5, time: 20, unit: 'y' }, max: 50000000 },
+  vehicle: { start: { amount: 800000, rate: 9, time: 5, unit: 'y' }, max: 5000000 },
+  personal: { start: { amount: 300000, rate: 12, time: 3, unit: 'y' }, max: 4000000 },
+  education: { start: { amount: 1000000, rate: 10, time: 10, unit: 'y' }, max: 20000000, flat: false,
+    fields: [['study', 'Study period and grace', 'months', 0, 84, 1]] },
+  business: { start: { amount: 1000000, rate: 15, time: 3, unit: 'y' }, max: 50000000, rateMax: 30 },
+  lap: { start: { amount: 2500000, rate: 10, time: 10, unit: 'y' }, max: 100000000 },
+  card: { start: { amount: 50000, rate: 16, time: 12, unit: 'm' }, max: 1000000, rateMax: 42, flat: false, prepay: false,
+    fields: [['fee', 'Processing fee', 'pct', 0, 3, 0.1]] },
 };
+const info = () => LOANS[state.emi.type] || LOANS.home;
+const kindOf = v => LOANS[v.type]?.flat === false ? 'reducing' : v.kind;
 const DEFAULTS = {
-  emi: { type: 'home', amount: 3000000, rate: 8.5, time: 20, unit: 'y', kind: 'reducing', extra: 0, once: 0, at: 12 },
+  emi: { type: 'home', amount: 3000000, rate: 8.5, time: 20, unit: 'y', kind: 'reducing', extra: 0, once: 0, at: 12, study: 54, studyPay: 'add', fee: 1 },
   sip: { amount: 10000, rate: 12, time: 10, step: 0 },
   lump: { amount: 100000, rate: 12, time: 10 },
   fd: { amount: 100000, rate: 7, time: 5, unit: 'y' },
@@ -40,16 +49,16 @@ const DEFAULTS = {
 // [key, label, kind, slider min, slider max, step]. Typed values may go past the
 // slider, up to HARD. A "time" field also has a years/months choice.
 const FIELDS = {
-  emi: [['amount', 'Loan amount', 'money', 10000, () => LOANS[state.emi.type].max, 10000], ['rate', 'Interest rate', 'rate', 1, 20, 0.05], ['time', 'Loan tenure', 'time', 1, 30, 1]],
+  emi: [['amount', 'Loan amount', 'money', 10000, () => info().max, 10000], ['rate', 'Interest rate', 'rate', 1, () => info().rateMax || 20, 0.05], ['time', 'Loan tenure', 'time', 1, 30, 1]],
   sip: [['amount', 'Monthly investment', 'money', 500, 200000, 500], ['rate', 'Expected return', 'rate', 1, 30, 0.5], ['time', 'Time period', 'years', 1, 40, 1], ['step', 'Yearly step-up', 'pct', 0, 50, 1]],
   lump: [['amount', 'Total investment', 'money', 1000, 10000000, 1000], ['rate', 'Expected return', 'rate', 1, 30, 0.5], ['time', 'Time period', 'years', 1, 40, 1]],
   fd: [['amount', 'Deposit amount', 'money', 1000, 10000000, 1000], ['rate', 'Interest rate', 'rate', 1, 15, 0.05], ['time', 'Time period', 'time', 1, 10, 1]],
   rd: [['amount', 'Monthly deposit', 'money', 100, 100000, 100], ['rate', 'Interest rate', 'rate', 1, 15, 0.05], ['time', 'Time period', 'time', 1, 10, 1]],
 };
 // Optional prepayments on a reducing balance loan. "at" is the month of the one-time payment.
-const PREPAY = [['extra', 'Extra every month', 'money', 0, 100000, 500], ['once', 'One-time payment', 'money', 0, () => LOANS[state.emi.type].max, 10000],
+const PREPAY = [['extra', 'Extra every month', 'money', 0, 100000, 500], ['once', 'One-time payment', 'money', 0, () => info().max, 10000],
   ['at', 'One-time payment in month', 'month', 1, () => loanMonths(state.emi), 1]];
-const HARD = { money: 1e10, rate: 50, pct: 100, years: 50, time: 50, month: 600 };
+const HARD = { money: 1e10, rate: 50, pct: 100, years: 50, time: 50, month: 600, months: 120 };
 const loanMonths = v => Math.max(1, Math.round(v.unit === 'm' ? v.time : v.time * 12)) || 1;
 
 let saved = {};
@@ -67,11 +76,13 @@ function drawFields(list = FIELDS[tab], box = $('fields')) {
   box.textContent = '';
   for (const f of list) {
     const [key, , kind, min, , step] = f;
-    const label = key === 'rate' && tab === 'emi' && v.kind === 'flat' ? 'Flat interest rate' : f[1];
+    const label = tab !== 'emi' ? f[1] : key === 'rate' && kindOf(v) === 'flat' ? 'Flat interest rate'
+      : key === 'time' && v.type === 'education' ? 'Repayment tenure' : f[1];
     const field = document.createElement('div');
     field.className = 'field';
     const pre = kind === 'money' ? '<span>₹</span>' : '';
-    const post = kind === 'rate' ? '<span>% a year</span>' : kind === 'pct' ? '<span>%</span>' : kind === 'years' ? '<span>years</span>'
+    const post = kind === 'rate' ? '<span>% a year</span>' : kind === 'pct' ? `<span>%${key === 'fee' ? ' of loan' : ''}</span>` : kind === 'years' ? '<span>years</span>'
+      : kind === 'months' ? '<span>months</span>'
       : kind === 'time' ? `<select aria-label="${label} in"><option value="y">years</option><option value="m">months</option></select>` : '';
     field.innerHTML = `<div class="line"><label for="f-${key}">${label}</label><div class="box">${pre}<input id="f-${key}" type="number" inputmode="decimal" min="0">${post}</div></div>
       <input type="range" aria-label="${label}"><small class="words"></small>`;
@@ -113,8 +124,14 @@ const emiFor = (P, r, n) => r ? P * r * (1 + r) ** n / ((1 + r) ** n - 1) : P / 
 const span = m => [[Math.floor(m / 12), 'year'], [m % 12, 'month']].filter(([x]) => x).map(([x, w]) => `${x} ${w}${x > 1 ? 's' : ''}`).join(' ');
 
 function loan(v) {
-  const { amount: P, rate } = v;
+  const { amount: P0, rate } = v;
   const n = loanMonths(v);
+  const type = LOANS[v.type] ? v.type : 'home';
+  // Education loans: simple interest runs during study and the grace period. It is
+  // either paid every month then, or added to the loan when the EMI starts.
+  const study = type === 'education' ? Math.max(0, Math.round(v.study) || 0) : 0;
+  const studyInterest = P0 * rate / 100 * study / 12;
+  const P = study && v.studyPay !== 'pay' ? P0 + studyInterest : P0;
   const years = [];
   const add = (m, principal, interest, balance, prepaid) => {
     const year = years[Math.ceil(m / 12) - 1] ||= { a: 0, b: 0, months: 0, prepaid: 0 };
@@ -127,7 +144,7 @@ function loan(v) {
   const base = { chart: 'Paid each year', legend: ['Principal paid', 'Interest paid'], head: ['Principal paid', 'Interest paid', 'Loan left'], years, extra: [] };
 
   // Flat rate: interest on the full amount for the whole tenure.
-  if (v.kind === 'flat') {
+  if (kindOf({ ...v, type }) === 'flat') {
     const interest = P * rate / 100 * n / 12, emi = (P + interest) / n;
     for (let m = 1; m <= n; m++) add(m, P / n, interest / n, P - P / n * m, 0);
     // The reducing balance rate that gives the same EMI, found by halving the range.
@@ -143,7 +160,8 @@ function loan(v) {
 
   // Reducing balance, with optional extra payments that cut the tenure.
   const r = rate / 1200, emi = emiFor(P, r, n);
-  const extra = v.extra > 0 ? v.extra : 0, once = v.once > 0 ? v.once : 0, at = Math.round(v.at);
+  const prepays = LOANS[type].prepay !== false;
+  const extra = prepays && v.extra > 0 ? v.extra : 0, once = prepays && v.once > 0 ? v.once : 0, at = Math.round(v.at);
   let balance = P, paidInterest = 0, prepaidTotal = 0, m = 0;
   while (balance > 0.005 && m < n) {
     m++;
@@ -155,13 +173,31 @@ function loan(v) {
     prepaidTotal += prepaid;
     add(m, principal + prepaid, interest, balance, prepaid);
   }
+  const interestAll = paidInterest + studyInterest;
   const result = {
-    ...base, hero: ['Monthly EMI', emi], parts: [['Principal amount', P], ['Total interest', paidInterest]], total: ['Total amount to pay', P + paidInterest],
+    ...base, hero: ['Monthly EMI', emi], parts: [['Principal amount', P0], ['Total interest', interestAll]], total: ['Total amount to pay', P0 + interestAll],
     note: `You pay ${money(emi)} every month for ${m} months.`,
   };
+  if (study) {
+    result.chart = 'Paid each year of repayment';
+    result.extra = v.studyPay === 'pay'
+      ? [['Interest to pay each month during study', money(P0 * rate / 1200), 'info']]
+      : [['Interest during study, added to the loan', money(studyInterest), 'info'], ['Loan when the EMI starts', money(P), 'info']];
+    result.note = `The EMI starts after ${span(study)} and runs for ${m} months.`;
+  }
+
+  // Credit card EMIs: a processing fee, and 18% GST on the interest and the fee.
+  if (type === 'card') {
+    const fee = P0 * (v.fee > 0 ? v.fee : 0) / 100, gst = 0.18 * (paidInterest + fee), cost = paidInterest + fee + gst;
+    result.parts = [['Principal amount', P0], ['Interest, fee and GST', cost]];
+    result.total = ['Total amount to pay', P0 + cost];
+    result.extra = [['Interest', money(paidInterest), 'info'], ['Processing fee', money(fee), 'info'], ['GST at 18% on interest and fee', money(gst), 'info']];
+    result.note = `Each bill has the EMI plus 18% GST on that month's interest, about ${money(P0 * r * 0.18)} in the first month. The fee and its GST usually come in the first bill.`;
+  }
+
   if (prepaidTotal > 0) {
     result.head = [...base.head, 'Prepaid'];
-    result.extra = [['Interest saved', money(emi * n - P - paidInterest), 'gain'], ['Loan ends', m < n ? `${span(n - m)} earlier` : 'on time', 'gain']];
+    result.extra = [...result.extra, ['Interest saved', money(emi * n - P - paidInterest), 'gain'], ['Loan ends', m < n ? `${span(n - m)} earlier` : 'on time', 'gain']];
     result.note = `With ${money(prepaidTotal)} prepaid, you pay ${money(emi)} a month for ${m} months instead of ${n}. Your EMI stays the same.`;
   }
   return result;
@@ -333,17 +369,29 @@ function showTab(name) {
   for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
   $('types').hidden = $('loanMore').hidden = tab !== 'emi';
   for (const b of $('types').children) b.setAttribute('aria-pressed', b.dataset.type === state.emi.type);
-  const flat = state.emi.kind === 'flat';
-  for (const b of $('kinds').children) b.setAttribute('aria-pressed', b.dataset.kind === state.emi.kind);
-  $('prepay').hidden = flat;
+  const kind = kindOf(state.emi), flat = kind === 'flat';
+  for (const b of $('kinds').children) b.setAttribute('aria-pressed', b.dataset.kind === kind);
+  $('kindBox').hidden = info().flat === false;
+  $('prepay').hidden = flat || info().prepay === false;
+  $('loanMore').hidden ||= $('kindBox').hidden && $('prepay').hidden;
   $('flatNote').hidden = !flat;
+  $('studyBox').hidden = tab !== 'emi' || state.emi.type !== 'education';
+  for (const b of $('studyPay').children) b.setAttribute('aria-pressed', b.dataset.pay === state.emi.studyPay);
   drawFields();
+  $('typeFields').textContent = '';
   if (tab === 'emi') {
+    drawFields(info().fields || [], $('typeFields'));
     drawFields(PREPAY, $('prepayFields'));
     if (state.emi.extra > 0 || state.emi.once > 0) $('prepay').open = true;
   }
   update();
 }
+$('studyPay').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state.emi.studyPay = b.dataset.pay;
+  showTab('emi');
+};
 $('kinds').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -354,8 +402,7 @@ $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) showTab(
 $('types').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
-  const { max, ...start } = LOANS[b.dataset.type];
-  Object.assign(state.emi, start, { type: b.dataset.type });
+  Object.assign(state.emi, LOANS[b.dataset.type].start, { type: b.dataset.type });
   showTab('emi');
 };
 showTab(tab);
