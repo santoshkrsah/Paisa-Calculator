@@ -31,7 +31,7 @@ const LOANS = {
   personal: { amount: 300000, rate: 12, time: 3, unit: 'y', max: 4000000 },
 };
 const DEFAULTS = {
-  emi: { type: 'home', amount: 3000000, rate: 8.5, time: 20, unit: 'y' },
+  emi: { type: 'home', amount: 3000000, rate: 8.5, time: 20, unit: 'y', kind: 'reducing', extra: 0, once: 0, at: 12 },
   sip: { amount: 10000, rate: 12, time: 10, step: 0 },
   lump: { amount: 100000, rate: 12, time: 10 },
   fd: { amount: 100000, rate: 7, time: 5, unit: 'y' },
@@ -46,7 +46,11 @@ const FIELDS = {
   fd: [['amount', 'Deposit amount', 'money', 1000, 10000000, 1000], ['rate', 'Interest rate', 'rate', 1, 15, 0.05], ['time', 'Time period', 'time', 1, 10, 1]],
   rd: [['amount', 'Monthly deposit', 'money', 100, 100000, 100], ['rate', 'Interest rate', 'rate', 1, 15, 0.05], ['time', 'Time period', 'time', 1, 10, 1]],
 };
-const HARD = { money: 1e10, rate: 50, pct: 100, years: 50, time: 50 };
+// Optional prepayments on a reducing balance loan. "at" is the month of the one-time payment.
+const PREPAY = [['extra', 'Extra every month', 'money', 0, 100000, 500], ['once', 'One-time payment', 'money', 0, () => LOANS[state.emi.type].max, 10000],
+  ['at', 'One-time payment in month', 'month', 1, () => loanMonths(state.emi), 1]];
+const HARD = { money: 1e10, rate: 50, pct: 100, years: 50, time: 50, month: 600 };
+const loanMonths = v => Math.max(1, Math.round(v.unit === 'm' ? v.time : v.time * 12)) || 1;
 
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('paisa')) || {}; } catch {}
@@ -58,11 +62,12 @@ const store = () => { try { localStorage.setItem('paisa', JSON.stringify({ tab, 
 const isMonths = (kind, v) => kind === 'time' && v.unit === 'm';
 const sliderMax = (f, v) => { const max = typeof f[4] === 'function' ? f[4]() : f[4]; return isMonths(f[2], v) ? max * 12 : max; };
 
-function drawFields() {
+function drawFields(list = FIELDS[tab], box = $('fields')) {
   const v = state[tab];
-  $('fields').textContent = '';
-  for (const f of FIELDS[tab]) {
-    const [key, label, kind, min, , step] = f;
+  box.textContent = '';
+  for (const f of list) {
+    const [key, , kind, min, , step] = f;
+    const label = key === 'rate' && tab === 'emi' && v.kind === 'flat' ? 'Flat interest rate' : f[1];
     const field = document.createElement('div');
     field.className = 'field';
     const pre = kind === 'money' ? '<span>₹</span>' : '';
@@ -79,6 +84,7 @@ function drawFields() {
       range.value = v[key];
     };
     const showWords = () => { field.querySelector('.words').textContent = kind === 'money' ? words(v[key]) : ''; };
+    field.refresh = setRange;
     number.value = v[key];
     setRange();
     showWords();
@@ -95,7 +101,7 @@ function drawFields() {
         update();
       };
     }
-    $('fields').append(field);
+    box.append(field);
   }
 }
 
@@ -103,27 +109,62 @@ function drawFields() {
 
 // Each returns the headline, the two parts of the total, and one entry per year:
 // { a, b } are the two stacked parts, cells are the table row after the year.
-function loan({ amount: P, rate, time, unit }) {
-  const n = Math.round(unit === 'm' ? time : time * 12);
-  const r = rate / 1200;
-  const emi = r ? P * r * (1 + r) ** n / ((1 + r) ** n - 1) : P / n;
+const emiFor = (P, r, n) => r ? P * r * (1 + r) ** n / ((1 + r) ** n - 1) : P / n;
+const span = m => [[Math.floor(m / 12), 'year'], [m % 12, 'month']].filter(([x]) => x).map(([x, w]) => `${x} ${w}${x > 1 ? 's' : ''}`).join(' ');
+
+function loan(v) {
+  const { amount: P, rate } = v;
+  const n = loanMonths(v);
   const years = [];
-  let balance = P;
-  for (let m = 1; m <= n; m++) {
-    const interest = balance * r, principal = emi - interest;
-    balance -= principal;
-    const y = Math.ceil(m / 12);
-    const year = years[y - 1] ||= { a: 0, b: 0, months: 0 };
+  const add = (m, principal, interest, balance, prepaid) => {
+    const year = years[Math.ceil(m / 12) - 1] ||= { a: 0, b: 0, months: 0, prepaid: 0 };
     year.a += principal;
     year.b += interest;
+    year.prepaid += prepaid;
     year.months++;
-    year.cells = [year.a, year.b, Math.max(0, balance)];
-  }
-  return {
-    hero: ['Monthly EMI', emi], parts: [['Principal amount', P], ['Total interest', emi * n - P]], total: ['Total amount to pay', emi * n],
-    chart: 'Paid each year', legend: ['Principal paid', 'Interest paid'], head: ['Principal paid', 'Interest paid', 'Loan left'], years,
-    note: `You pay ${money(emi)} every month for ${n} months.`,
+    year.cells = [year.a, year.b, Math.max(0, balance), year.prepaid]; // the table shows as many as it has headings
   };
+  const base = { chart: 'Paid each year', legend: ['Principal paid', 'Interest paid'], head: ['Principal paid', 'Interest paid', 'Loan left'], years, extra: [] };
+
+  // Flat rate: interest on the full amount for the whole tenure.
+  if (v.kind === 'flat') {
+    const interest = P * rate / 100 * n / 12, emi = (P + interest) / n;
+    for (let m = 1; m <= n; m++) add(m, P / n, interest / n, P - P / n * m, 0);
+    // The reducing balance rate that gives the same EMI, found by halving the range.
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 100; i++) { const mid = (lo + hi) / 2; if (emiFor(P, mid, n) < emi) lo = mid; else hi = mid; }
+    const real = lo * 1200;
+    return {
+      ...base, hero: ['Monthly EMI', emi], parts: [['Principal amount', P], ['Total interest', interest]], total: ['Total amount to pay', P + interest],
+      extra: [['Same cost as a reducing rate of', `${real.toFixed(2)}% a year`, 'info']],
+      note: `A ${rate}% flat rate costs as much as ${real.toFixed(2)}% on a reducing balance, the way banks quote their rates.`,
+    };
+  }
+
+  // Reducing balance, with optional extra payments that cut the tenure.
+  const r = rate / 1200, emi = emiFor(P, r, n);
+  const extra = v.extra > 0 ? v.extra : 0, once = v.once > 0 ? v.once : 0, at = Math.round(v.at);
+  let balance = P, paidInterest = 0, prepaidTotal = 0, m = 0;
+  while (balance > 0.005 && m < n) {
+    m++;
+    const interest = balance * r, principal = Math.min(emi - interest, balance);
+    balance -= principal;
+    const prepaid = Math.min(balance, extra + (m === at ? once : 0));
+    balance -= prepaid;
+    paidInterest += interest;
+    prepaidTotal += prepaid;
+    add(m, principal + prepaid, interest, balance, prepaid);
+  }
+  const result = {
+    ...base, hero: ['Monthly EMI', emi], parts: [['Principal amount', P], ['Total interest', paidInterest]], total: ['Total amount to pay', P + paidInterest],
+    note: `You pay ${money(emi)} every month for ${m} months.`,
+  };
+  if (prepaidTotal > 0) {
+    result.head = [...base.head, 'Prepaid'];
+    result.extra = [['Interest saved', money(emi * n - P - paidInterest), 'gain'], ['Loan ends', m < n ? `${span(n - m)} earlier` : 'on time', 'gain']];
+    result.note = `With ${money(prepaidTotal)} prepaid, you pay ${money(emi)} a month for ${m} months instead of ${n}. Your EMI stays the same.`;
+  }
+  return result;
 }
 
 // Savings: value(m) gives { invested, value } at the end of month m.
@@ -213,13 +254,15 @@ function update() {
   $('bar2').hidden = r.parts[1][1] <= 0;
   const rows = r.parts.map(([name, value], i) => `<div><span class="sw s${i + 1}"></span>${name}<b>${money(value)}</b><small>${share(value)}%</small></div>`);
   if (r.total) rows.push(`<div class="total">${r.total[0]}<b>${money(r.total[1])}</b></div>`);
+  for (const [label, text, cls] of r.extra || []) rows.push(`<div class="${cls}">${label}<b>${text}</b></div>`);
+  if (tab === 'emi') for (const field of $('prepayFields').children) field.refresh();
   $('rows').innerHTML = rows.join('');
   $('note').textContent = r.note;
 
   $('chartTitle').textContent = r.chart;
   $('legend').innerHTML = r.legend.map((name, i) => `<span><i class="sw s${i + 1}"></i>${name}</span>`).join('');
   $('thead').innerHTML = `<tr><th>Year</th>${r.head.map(h => `<th>${h}</th>`).join('')}</tr>`;
-  $('tbody').innerHTML = r.years.map((y, i) => `<tr><td>${yearName(y, i)}</td>${y.cells.map(c => `<td>${money(c)}</td>`).join('')}</tr>`).join('');
+  $('tbody').innerHTML = r.years.map((y, i) => `<tr><td>${yearName(y, i)}</td>${y.cells.slice(0, r.head.length).map(c => `<td>${money(c)}</td>`).join('')}</tr>`).join('');
   drawChart();
 }
 
@@ -288,11 +331,25 @@ new ResizeObserver(() => drawChart()).observe($('chart'));
 function showTab(name) {
   tab = name;
   for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
-  $('types').hidden = tab !== 'emi';
+  $('types').hidden = $('loanMore').hidden = tab !== 'emi';
   for (const b of $('types').children) b.setAttribute('aria-pressed', b.dataset.type === state.emi.type);
+  const flat = state.emi.kind === 'flat';
+  for (const b of $('kinds').children) b.setAttribute('aria-pressed', b.dataset.kind === state.emi.kind);
+  $('prepay').hidden = flat;
+  $('flatNote').hidden = !flat;
   drawFields();
+  if (tab === 'emi') {
+    drawFields(PREPAY, $('prepayFields'));
+    if (state.emi.extra > 0 || state.emi.once > 0) $('prepay').open = true;
+  }
   update();
 }
+$('kinds').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state.emi.kind = b.dataset.kind;
+  showTab('emi');
+};
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); };
 $('types').onclick = e => {
   const b = e.target.closest('button');

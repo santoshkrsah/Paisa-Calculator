@@ -8,8 +8,8 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <script src="../theme.js"></script>
 <style>
-  :root { --bg:#f6f7fb; --card:#fff; --ink:#1b1f2a; --muted:#6b7280; --line:#e5e7eb; --brand:#4f46e5; --soft:#eef2ff; --c1:#4f46e5; --c2:#f47230; --err:#dc2626; }
-  :root[data-theme="dark"] { --bg:#111113; --card:#1a1b1e; --ink:#ededf0; --muted:#a3a6ae; --line:#2e3035; --brand:#9ea8ff; --soft:#25273a; --c1:#7c83f0; --c2:#e76624; --err:#f98080; }
+  :root { --bg:#f6f7fb; --card:#fff; --ink:#1b1f2a; --muted:#6b7280; --line:#e5e7eb; --brand:#4f46e5; --soft:#eef2ff; --c1:#4f46e5; --c2:#f47230; --err:#dc2626; --ok:#047857; }
+  :root[data-theme="dark"] { --bg:#111113; --card:#1a1b1e; --ink:#ededf0; --muted:#a3a6ae; --line:#2e3035; --brand:#9ea8ff; --soft:#25273a; --c1:#7c83f0; --c2:#e76624; --err:#f98080; --ok:#4cc38a; }
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }
   body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
@@ -50,6 +50,13 @@
   .rows b { margin-left:auto; font-variant-numeric:tabular-nums; }
   .rows small { color:var(--muted); }
   .rows .total { border-top:1px solid var(--line); padding-top:10px; }
+  .rows .gain b { color:var(--ok); }
+  #loanMore { border-top:1px solid var(--line); margin-top:20px; }
+  .sub { font-weight:500; margin:18px 0 10px; }
+  #loanMore .chips { margin-bottom:0; }
+  #flatNote { margin-top:10px; }
+  #prepay { margin-top:18px; }
+  #prepayFields { margin-top:14px; }
   .sw { flex:none; width:12px; height:12px; border-radius:3px; }
   .s1 { background:var(--c1); }
   .s2 { background:var(--c2); }
@@ -107,6 +114,19 @@
         <button type="button" data-type="personal">Personal loan</button>
       </div>
       <div id="fields"></div>
+      <div id="loanMore">
+        <div class="sub">Interest type</div>
+        <div class="chips" id="kinds" aria-label="Interest type">
+          <button type="button" data-kind="reducing">Reducing balance</button>
+          <button type="button" data-kind="flat">Flat rate</button>
+        </div>
+        <p class="note" id="flatNote" hidden>A flat rate charges interest on the full loan amount for the whole tenure, even as you pay it back. Car dealers and some lenders quote it because it looks lower. Prepayment is worked out only for reducing balance loans.</p>
+        <details id="prepay">
+          <summary>Prepayment (optional)</summary>
+          <div id="prepayFields"></div>
+          <p class="note">Extra payments go straight to the loan amount. Your EMI stays the same and the loan ends sooner, which is what most banks do.</p>
+        </details>
+      </div>
     </section>
 
     <section class="card result" aria-live="polite">
