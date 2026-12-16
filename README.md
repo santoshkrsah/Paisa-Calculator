@@ -1,8 +1,22 @@
 # Paisa Calculator
 
-Loan EMI (home, vehicle, personal) and savings calculators (SIP, lumpsum,
-FD, RD) that run in the browser. Part of
+Loan EMI (home, vehicle, personal, education, business, property, credit card)
+and savings calculators (SIP, lumpsum, FD, RD) that run in the browser. Part of
 [Jugaad Box](https://github.com/santoshkrsah/Jugaad-Box).
+
+## Screenshots
+
+The page on a computer, with the starting values.
+
+**Light mode**
+
+![Paisa Calculator in light mode](screenshots/light.png)
+
+**Dark mode**
+
+![Paisa Calculator in dark mode](screenshots/dark.png)
+
+## Notes
 
 - `index.html` holds the page and styles, `paisa.js` the maths and the chart.
 - EMI uses the standard reducing-balance formula. SIP money goes in at the start of
