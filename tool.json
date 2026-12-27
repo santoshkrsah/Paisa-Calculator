@@ -1,5 +1,6 @@
 {
   "name": "Paisa Calculator",
   "description": "EMI for home, car, education and more loans, plus SIP, FD and MF returns.",
-  "icon": "favicon.svg"
+  "icon": "favicon.svg",
+  "category": ["Money"]
 }
