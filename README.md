@@ -1,5 +1,7 @@
 # Paisa Calculator
 
+**Live (test site):** <https://tools.infy.click/Paisa-Calculator/>
+
 Loan EMI (home, vehicle, personal, education, business, property, credit card)
 and savings calculators (SIP, lumpsum, FD, RD) that run in the browser. Part of
 [Jugaad Box](https://github.com/santoshkrsah/Jugaad-Box).
