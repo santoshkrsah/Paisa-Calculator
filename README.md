@@ -1,6 +1,6 @@
 # Paisa Calculator
 
-**Live (test site):** <https://tools.infy.click/Paisa-Calculator/>
+**Live (test site):** <https://tools.infy.click/Paisa-Calculator/> · [How to use it](https://tools.infy.click/help.html#Paisa-Calculator)
 
 Loan EMI (home, vehicle, personal, education, business, property, credit card)
 and savings calculators (SIP, lumpsum, FD, RD) that run in the browser. Part of
